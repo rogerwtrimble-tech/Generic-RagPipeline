@@ -1,0 +1,38 @@
+Query> Please summarize the similarities among the inventions as described in the detailed descriptions of each of the 3 documents. I do not want the inventor's names or remote server's names. Please format the similarities such that a high paying customer can easily read and understand.
+
+Answer:
+Okay, here's a summary of the similarities between the inventions described, geared toward easy understanding for a client:
+
+**Similarities Across the Three Inventions**
+
+All three inventions relate to enhancing user experience and efficiency within networked computer systems. Here's how they connect:
+
+*   **Identifying Users:** All three inventions involve identifying users within a network or system. One identifies website visitors, another identifies users within a location aware computer system, and another identifies users based on their messaging context.
+*   **Contextual Awareness:** They emphasize understanding the environment or context in which a user is operating. This includes factors like location, available devices, and other people present.
+*   **Remote Control/Influence:** Each invention is designed to enable remote control or influence over a process, application, or device setting.
+*   **Enhancing User Experience:** They aim to personalize, optimize, or streamline the user's interaction with technology based on their current circumstances.
+*   **Data Collection & Processing:** Data is collected about users, and this data is processed to make decisions or take actions within the system.
+
+
+-------------
+
+
+Query> Please summarize what US007620655B2 is all about?
+
+Answer:
+US7620655B2 describes a method, device, and computer program for identifying visitors to websites. Here's the gist:
+
+*   **The Problem:** Website owners often don't know who is visiting their site, making it difficult to target marketing and sales efforts.
+*   **The Solution:** The invention provides a way to identify website visitors by determining the organization they are associated with.
+*   **How it Works:**
+    *   A website owner registers for the service and receives a unique monitoring code.
+    *   This code is embedded in the website's code.
+    *   When a visitor accesses the website, the code triggers an information signal to be sent to a system server.
+    *   The system server identifies the website (using the monitoring code) and determines the visitor's network address (IP address).
+    *   Using the IP address, the system searches a database to identify the organization the visitor is associated with.
+    *   A report is generated listing the website visited and the visitor's organization, providing valuable lead generation information.
+*   **Additional features** include tracking individual web pages visited, delivering reports in various formats, and using different databases (local or remote) for organization lookups. The system can also filter/adapt the information for more accuracy and may also be used by the website to collect information about the visitor rather than the visitors own computer.
+
+--------------------
+
+

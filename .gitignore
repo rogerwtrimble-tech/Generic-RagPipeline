@@ -1,0 +1,19 @@
+# Environment Variables (Secrets)
+.env
+.env.*
+!.env.example
+
+# Database & Storage
+chroma_patents/
+conversation_memory/
+flashrank_cache/
+
+# Python
+__pycache__/
+*.pyc
+ragenv/
+venv/
+.pytest_cache/
+
+# OS
+.DS_Store
