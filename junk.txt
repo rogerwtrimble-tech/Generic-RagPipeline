@@ -1,0 +1,7 @@
+role = expert ai python developer
+context = convert from LLM to SLM
+task = replace gemnini api key/impl with local SLM call
+constraint = comment code, do not remove
+constraint = add only the minimum required , new dependencies required to convert LLM to local SLM
+constraint = provide implimentation plan with details
+constraint = do not attempt to test, interrogate env, modify code only with best plan

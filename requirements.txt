@@ -19,4 +19,5 @@ pypdf
 uvicorn
 fastapi
 orjson
-uvloop
+# uvloop - MacOS only
+winloop
