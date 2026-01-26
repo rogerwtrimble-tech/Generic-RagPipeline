@@ -37,7 +37,11 @@ The system operates in two main phases:
 
 ### 1. Prerequisites
 *   **Python 3.13** (Recommended)
-*   **Gemini API Key**: Obtain from [Google AI Studio](https://aistudio.google.com/).
+*   **Ollama**: Install from [ollama.com](https://ollama.com/).
+*   **Local Models**: Download the required models:
+    ```bash
+    ollama run llama3.2:3b
+    ```
 
 ### 2. Installation
 
@@ -45,26 +49,21 @@ Clone the repo and set up your environment:
 
 ```bash
 # Create and activate virtual environment
-python3.13 -m venv ragenv
-source ragenv/bin/activate
+python -m venv ragenv
+.\ragenv\Scripts\activate
 
 # Install dependencies
-pip install --upgrade pip
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
 ### 3. Configuration
 
-Create your environment file:
+The system is now configured to use a local **SLM (Small Language Model)** via Ollama to ensure privacy and offline capability.
 
-```bash
-cp .env.example .env
-```
-
-Edit `.env` and add your key:
-```text
-GEMINI_API_KEY=your_actual_api_key_here
-```
+1. Ensure Ollama is running (`http://localhost:11434`).
+2. The current model is set to `llama3.2:3b` in the code.
+3. No API key is required for the local SLM, but the Gemini implementation remains in the code as a commented-out option.
 
 ---
 

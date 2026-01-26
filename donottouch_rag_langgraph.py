@@ -17,9 +17,11 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 CHROMA_DB_DIR = os.path.join(PROJECT_DIR, "chroma_patents")
 CONVERSATION_MEMORY_DIR = os.path.join(PROJECT_DIR, "conversation_memory")
 MEMORY_RETENTION_DAYS = 7
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+# GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 STREAMING = False  # Set True for streaming output
-LLM_MODEL = "gemini-2.0-flash-lite"  # Replace with your desired Gemini model
+# LLM_MODEL = "gemini-2.0-flash-lite"  # Replace with your desired Gemini model
+LLM_MODEL = "mistral-small"  # Local SLM via Ollama
+OLLAMA_URL = "http://localhost:11434/api/generate"
 
 os.makedirs(CHROMA_DB_DIR, exist_ok=True)
 os.makedirs(CONVERSATION_MEMORY_DIR, exist_ok=True)
@@ -91,46 +93,94 @@ def load_conversations():
     return conversations
 
 # -----------------------------
-# Gemini LLM call
+# Local SLM (Ollama) call
 # -----------------------------
 
-import os
-import requests
+def calculate_estimated_cost(input_tokens: int, output_tokens: int) -> float:
+    """
+    Calculates estimated cost based on Gemini 2.0 Flash rates:
+    - Input: $0.10 / 1M tokens
+    - Output: $0.40 / 1M tokens
+    """
+    input_cost = (input_tokens / 1_000_000) * 0.10
+    output_cost = (output_tokens / 1_000_000) * 0.40
+    return input_cost + output_cost
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = "gemini-2.0-flash"  # Use the exact model name you tested
-
-def call_gemini(prompt: str, max_output_tokens: int = 512) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
-    headers = {
-        "x-goog-api-key": GEMINI_API_KEY,
-        "Content-Type": "application/json"
-    }
-    body = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt}
-                ]
-            }
-        ],
-        "generationConfig": {
-            "maxOutputTokens": max_output_tokens
+def call_llm(prompt: str, max_output_tokens: int = 8192) -> str:
+    """
+    Calls local SLM (Ollama) for generation and tracks token usage/cost.
+    num_ctx set to 32768 to leverage model capacity and avoid truncation.
+    """
+    payload = {
+        "model": LLM_MODEL,
+        "prompt": prompt,
+        "stream": False,
+        "options": {
+            "num_predict": max_output_tokens,
+            "num_ctx": 32768  # Increased context window to prevent truncation
         }
     }
+    
+    try:
+        response = requests.post(OLLAMA_URL, json=payload)
+        response.raise_for_status()
+        data = response.json()
+        
+        # Actual response text
+        content = data.get("response", "")
+        
+        # Token usage properties from Ollama
+        input_tokens = data.get("prompt_eval_count", 0)
+        output_tokens = data.get("eval_count", 0)
+        
+        # Use accurate approximation (heuristic) if counts are missing
+        if input_tokens == 0:
+            input_tokens = len(prompt) // 4  # approx 4 chars per token
+        if output_tokens == 0:
+            output_tokens = len(content) // 4
+            
+        cost = calculate_estimated_cost(input_tokens, output_tokens)
+        
+        # Log out usage and costs
+        print(f"\n[USAGE REPORT]")
+        print(f"Tokens: {input_tokens} (Prompt) + {output_tokens} (Response) = {input_tokens + output_tokens} Total")
+        print(f"Estimated Cost (Gemini 2.0 Flash rates): ${cost:.6f}")
+        
+        return content
+    except Exception as e:
+        return f"Error calling local SLM: {str(e)}"
 
-    response = requests.post(url, headers=headers, json=body)
-    response.raise_for_status()
-    data = response.json()
-
-    # Extract text from first candidate
-    candidates = data.get("candidates", [])
-    if not candidates:
-        return ""
-    first_candidate = candidates[0]
-    parts = first_candidate.get("content", {}).get("parts", [])
-    text = "".join([p.get("text", "") for p in parts])
-    return text
+# def call_gemini(prompt: str, max_output_tokens: int = 512) -> str:
+#     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+#     headers = {
+#         "x-goog-api-key": GEMINI_API_KEY,
+#         "Content-Type": "application/json"
+#     }
+#     body = {
+#         "contents": [
+#             {
+#                 "parts": [
+#                     {"text": prompt}
+#                 ]
+#             }
+#         ],
+#         "generationConfig": {
+#             "maxOutputTokens": max_output_tokens
+#         }
+#     }
+#
+#     response = requests.post(url, headers=headers, json=body)
+#     response.raise_for_status()
+#     data = response.json()
+#
+#     # Extract text from first candidate
+#     candidates = data.get("candidates", [])
+#     if not candidates:
+#         return ""
+#     first_candidate = candidates[0]
+#     parts = first_candidate.get("content", {}).get("parts", [])
+#     text = "".join([p.get("text", "") for p in parts])
+#     return text
 
 
 # -----------------------------
@@ -156,7 +206,7 @@ Question:
 {query}
 
 Answer:"""
-    answer = call_gemini(prompt)
+    answer = call_llm(prompt)
 
     # Save conversation
     conversations = load_conversations().get(

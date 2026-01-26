@@ -1,16 +1,69 @@
 import os
+import glob
+import pickle
+import logging
+import time
+import json
 from dotenv import load_dotenv
 
 load_dotenv()
-import glob
-import pickle
 from datetime import datetime, timedelta
 from pypdf import PdfReader
 from tqdm import tqdm
+import requests
 
 from tqdm import tqdm
 
 from embeddings import embeddings
+
+# -----------------------------
+# Logging & Reporting Setup
+# -----------------------------
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+class SummaryReport:
+    """Helper to collect and save performance metrics for each query."""
+    def __init__(self, model):
+        self.stats = {
+            "query": "",
+            "start_time": "",
+            "end_time": "",
+            "total_duration_sec": 0,
+            "retrieval_duration_sec": 0,
+            "rerank_duration_sec": 0,
+            "llm_duration_sec": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "estimated_cost_usd": 0,
+            "model": model,
+            "sections_detected": []
+        }
+        self.start_ts = 0
+
+    def start(self, query):
+        self.stats["query"] = query
+        self.stats["start_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.start_ts = time.time()
+        logger.info(f"--- START REQUEST: {query} ---")
+
+    def end(self, report_dir):
+        duration = time.time() - self.start_ts
+        self.stats["total_duration_sec"] = round(duration, 2)
+        self.stats["end_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        
+        # Save to file
+        os.makedirs(report_dir, exist_ok=True)
+        filename = f"SummaryReport_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        path = os.path.join(report_dir, filename)
+        with open(path, "w") as f:
+            json.dump(self.stats, f, indent=4)
+        
+        logger.info(f"--- RESPONSE OUT (Total Time: {self.stats['total_duration_sec']}s) ---")
+        logger.info(f"Summary Report saved: {path}")
+
+# Global report instance for sharing across nodes
+current_report = None
 
 # -----------------------------
 # Configuration
@@ -20,12 +73,16 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 CHROMA_DB_DIR = os.path.join(PROJECT_DIR, "chroma_patents")
 CONVERSATION_MEMORY_DIR = os.path.join(PROJECT_DIR, "conversation_memory")
 MEMORY_RETENTION_DAYS = 7
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+# GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 STREAMING = False  # Set True for streaming output
-LLM_MODEL = "gemini-2.0-flash-lite"  # Replace with your desired Gemini model
+# LLM_MODEL = "gemini-2.0-flash-lite"  # Replace with your desired Gemini model
+LLM_MODEL = "mistral-small"  # Local SLM via Ollama
+OLLAMA_URL = "http://localhost:11434/api/generate"
+REPORTS_DIR = os.path.join(PROJECT_DIR, "reports")
 
 os.makedirs(CHROMA_DB_DIR, exist_ok=True)
 os.makedirs(CONVERSATION_MEMORY_DIR, exist_ok=True)
+os.makedirs(REPORTS_DIR, exist_ok=True)
 
 # -----------------------------
 # Initialize embeddings + ChromaDB
@@ -76,46 +133,108 @@ def load_conversations():
     return conversations
 
 # -----------------------------
-# Gemini LLM call
+# Local SLM (Ollama) call
 # -----------------------------
+# GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+# MODEL = "gemini-2.0-flash"  # Use the exact model name you tested
 
-import os
-import requests
+def calculate_estimated_cost(input_tokens: int, output_tokens: int) -> float:
+    """
+    Calculates estimated cost based on Gemini 2.0 Flash rates:
+    - Input: $0.10 / 1M tokens
+    - Output: $0.40 / 1M tokens
+    """
+    input_cost = (input_tokens / 1_000_000) * 0.10
+    output_cost = (output_tokens / 1_000_000) * 0.40
+    return input_cost + output_cost
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = "gemini-2.0-flash"  # Use the exact model name you tested
-
-def call_gemini(prompt: str, max_output_tokens: int = 4096) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
-    headers = {
-        "x-goog-api-key": GEMINI_API_KEY,
-        "Content-Type": "application/json"
-    }
-    body = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt}
-                ]
-            }
-        ],
-        "generationConfig": {
-            "maxOutputTokens": max_output_tokens
+def call_llm(prompt: str, max_output_tokens: int = 8192) -> str:
+    """
+    Calls local SLM (Ollama) for generation and tracks token usage/cost.
+    num_ctx set to 32768 to leverage model capacity and avoid truncation errors (observed 4224+).
+    """
+    logger.info("Calling local SLM (Ollama)...")
+    start_llm = time.time()
+    
+    payload = {
+        "model": LLM_MODEL,
+        "prompt": prompt,
+        "stream": False,
+        "options": {
+            "num_predict": max_output_tokens,
+            "num_ctx": 32768  # Increased context window to prevent truncation
         }
     }
+    
+    try:
+        response = requests.post(OLLAMA_URL, json=payload)
+        response.raise_for_status()
+        data = response.json()
+        
+        # Actual response text
+        content = data.get("response", "")
+        
+        # Token usage properties from Ollama
+        input_tokens = data.get("prompt_eval_count", 0)
+        output_tokens = data.get("eval_count", 0)
+        
+        # Use accurate approximation (heuristic) if counts are missing
+        if input_tokens == 0:
+            input_tokens = len(prompt) // 4
+        if output_tokens == 0:
+            output_tokens = len(content) // 4
+            
+        cost = calculate_estimated_cost(input_tokens, output_tokens)
+        
+        llm_duration = round(time.time() - start_llm, 2)
+        if current_report:
+            current_report.stats["llm_duration_sec"] = llm_duration
+            current_report.stats["input_tokens"] = input_tokens
+            current_report.stats["output_tokens"] = output_tokens
+            current_report.stats["estimated_cost_usd"] = round(cost, 6)
 
-    response = requests.post(url, headers=headers, json=body)
-    response.raise_for_status()
-    data = response.json()
+        # Log out usage and costs
+        print(f"\n[USAGE REPORT]")
+        print(f"Tokens: {input_tokens} (Prompt) + {output_tokens} (Response) = {input_tokens + output_tokens} Total")
+        print(f"Estimated Cost ({LLM_MODEL} rates): ${cost:.6f}")
+        print(f"LLM Duration: {llm_duration}s")
+        
+        return content
+    except Exception as e:
+        logger.error(f"Error calling local SLM: {e}")
+        return f"Error calling local SLM: {str(e)}"
 
-    # Extract text from first candidate
-    candidates = data.get("candidates", [])
-    if not candidates:
-        return ""
-    first_candidate = candidates[0]
-    parts = first_candidate.get("content", {}).get("parts", [])
-    text = "".join([p.get("text", "") for p in parts])
-    return text
+# def call_gemini(prompt: str, max_output_tokens: int = 4096) -> str:
+#     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+#     headers = {
+#         "x-goog-api-key": GEMINI_API_KEY,
+#         "Content-Type": "application/json"
+#     }
+#     body = {
+#         "contents": [
+#             {
+#                 "parts": [
+#                     {"text": prompt}
+#                 ]
+#             }
+#         ],
+#         "generationConfig": {
+#             "maxOutputTokens": max_output_tokens
+#         }
+#     }
+#
+#     response = requests.post(url, headers=headers, json=body)
+#     response.raise_for_status()
+#     data = response.json()
+#
+#     # Extract text from first candidate
+#     candidates = data.get("candidates", [])
+#     if not candidates:
+#         return ""
+#     first_candidate = candidates[0]
+#     parts = first_candidate.get("content", {}).get("parts", [])
+#     text = "".join([p.get("text", "") for p in parts])
+#     return text
 
 
 import re
@@ -214,13 +333,16 @@ def retrieve(state: AgentState):
     4. Rerank results (high precision).
     """
     query = state["input"]
-    print(f"--- RETRIEVE: {query} ---")
+    logger.info(f"Retrieving documents for query: {query}")
+    start_retrieval = time.time()
     
     # Embedding
     embedding_query = embeddings.embed_query(query)
     
     # Detect intent
     target_sections = find_target_section(query)
+    if current_report:
+        current_report.stats["sections_detected"] = target_sections
     
     # Detect Source
     all_sources = get_all_sources(vectordb)
@@ -255,6 +377,11 @@ def retrieve(state: AgentState):
         n_results=retrieval_limit,
         where=where_clause
     )
+    retrieval_duration = round(time.time() - start_retrieval, 2)
+    if current_report:
+        current_report.stats["retrieval_duration_sec"] = retrieval_duration
+    
+    logger.info(f"Retrieval step completed in {retrieval_duration}s")
     
     # Extract docs for reranking
     docs = results['documents'][0] if results['documents'] else []
@@ -279,7 +406,8 @@ def retrieve(state: AgentState):
          return state
     
     # 2. Rerank Phase
-    print(f"[INFO] Reranking {len(docs)} documents using FlashRank...")
+    logger.info(f"Reranking {len(docs)} documents using FlashRank...")
+    start_rerank = time.time()
     
     # Prepare data for FlashRank
     passages = [
@@ -289,6 +417,11 @@ def retrieve(state: AgentState):
     
     rerank_request = RerankRequest(query=query, passages=passages)
     reranked_results = reranker.rerank(rerank_request)
+    
+    rerank_duration = round(time.time() - start_rerank, 2)
+    if current_report:
+        current_report.stats["rerank_duration_sec"] = rerank_duration
+    logger.info(f"Reranking completed in {rerank_duration}s")
     
     # Keep only Top N (Precision Phase)
     top_results = reranked_results[:25]
@@ -313,6 +446,10 @@ from flashrank import Ranker, RerankRequest
 reranker = Ranker(model_name="ms-marco-MiniLM-L-12-v2", cache_dir=os.path.join(PROJECT_DIR, "flashrank_cache"))
 
 def query_patents(query, session_id="default", n_results=10):
+    global current_report
+    current_report = SummaryReport(LLM_MODEL)
+    current_report.start(query)
+    
     # Retrieve relevant documents
     # The original query_patents function's retrieval logic is now encapsulated in the 'retrieve' node.
     # For this example, we'll simulate the state passing.
@@ -323,8 +460,10 @@ def query_patents(query, session_id="default", n_results=10):
     target_sections = find_target_section(query) # Re-run to get target_sections for prompt
 
     if not context_text.strip():
+        logger.warning(f"No relevant information found in the section(s): {target_sections}")
         print(f"\n[ERROR] No relevant information found in the section(s): {target_sections}")
         print("Possible causes:\n1. The documents don't have this section.\n2. Ingestion didn't detect the headers correctly.\n3. You need to re-ingest the PDFs.")
+        current_report.end(REPORTS_DIR)
         return
 
     # Generate answer
@@ -345,7 +484,7 @@ def query_patents(query, session_id="default", n_results=10):
     5. PROVIDE ONLY THE SUMMARIES (No intro/outro).
     """
     
-    answer = call_gemini(prompt)
+    answer = call_llm(prompt)
 
     # Save conversation
     conversations = load_conversations().get(
@@ -355,9 +494,8 @@ def query_patents(query, session_id="default", n_results=10):
     save_conversation(session_id, conversations)
 
     print(f"\nAnswer:\n{answer}\n")
-    # For debugging, you can uncomment the lines below:
-    # for i, doc in enumerate(docs):
-    #     print(f"Context {i+1}: {doc[:500]}...\n")
+    
+    current_report.end(REPORTS_DIR)
 
 # -----------------------------
 # REPL
@@ -382,8 +520,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.ingest_folder:
+        logger.info(f"Starting ingestion from folder: {args.ingest_folder}")
+        start_ingest = time.time()
         # Use the imported function from patent_ingestion.py
         ingest_patents(args.ingest_folder)
+        logger.info(f"Ingestion completed in {round(time.time() - start_ingest, 2)}s")
 
     else:
         repl(session_id=args.session_id)

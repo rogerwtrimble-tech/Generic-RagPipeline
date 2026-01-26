@@ -1,0 +1,22 @@
+{
+    "query": "Please summarize the similarities among the inventions as described in the detailed descriptions of each of the 3 documents. I do not want the inventor's names or remote server's names. Please format the similarities such that a high paying customer can easily read and understand.",
+    "start_time": "2026-01-26 13:30:32",
+    "end_time": "2026-01-26 13:32:11",
+    "total_duration_sec": 99.16,
+    "retrieval_duration_sec": 0.16,
+    "rerank_duration_sec": 3.03,
+    "llm_duration_sec": 95.95,
+    "input_tokens": 4757,
+    "output_tokens": 369,
+    "estimated_cost_usd": 0.000623,
+    "model": "mistral-small",
+    "sections_detected": [
+        "DETAILED DESCRIPTION OF THE INVENTION",
+        "PREFERRED EMBODIMENTS",
+        "DESCRIPTION OF THE PREFERRED EMBODIMENT",
+        "DETAILED DESCRIPTION",
+        "DETALED DESCRIPTION",
+        "DETAILED DESCRIPTION OF THE PREFERRED EMBODIMENTS",
+        "DESCRIPTION OF THE PREFERRED EMBODIMENTS"
+    ]
+}
