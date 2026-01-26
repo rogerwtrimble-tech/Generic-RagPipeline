@@ -83,7 +83,6 @@ import os
 import requests
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-print(f"[WARN] GEMINI_API_KEY: {GEMINI_API_KEY}")
 MODEL = "gemini-2.0-flash"  # Use the exact model name you tested
 
 def call_gemini(prompt: str, max_output_tokens: int = 4096) -> str:
