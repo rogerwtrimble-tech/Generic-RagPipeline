@@ -113,3 +113,52 @@ llm = get_llm()
 response = llm.generate("Hello world")
 ```
 
+
+High Level Flow:
+Exact Method Call Flow (Assume Ollama Provider and that ollama is running locally with qwen3)
+
+app.py
+Method: 
+main()
+Action: Entry point of the script.
+
+app.py
+Method: argparse.ArgumentParser.parse_args()
+Action: Captures terminal input into args.query.
+
+packages/llm_gateway/init.py
+Method: 
+get_llm()
+Action: Orchestrates configuration loading and client selection.
+
+
+packages/llm_gateway/providers/ollama.py
+Method: OllamaClient.__init__(self, config)
+Action: Stores model and URL settings.
+
+
+packages/vector_gateway/providers/chroma.py
+ (Standard Search)
+Method: ChromaStore.search(query, k)
+Action: Retrieves relevant chunks from the database.
+
+
+app.py
+Method: llm.generate(prompt)
+Action: Initiates the request to the LLM.
+
+
+packages/llm_gateway/providers/ollama.py
+Method: OllamaClient.generate(self, prompt, ...)
+Action: Wraps prompt in JSON.
+
+
+requests (Python Library)
+Method: requests.post(url, json=payload)
+Action: Transmits the data to the background Ollama server.
+
+
+app.py
+Method: print(response)
+Action: Outputs the text to user terminal.
+
