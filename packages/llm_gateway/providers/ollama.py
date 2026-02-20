@@ -5,7 +5,9 @@ from ..core import LLMClient
 class OllamaClient(LLMClient):
     def __init__(self, config: dict):
         self.base_url = config.get("base_url", "http://localhost:11434")
-        self.model = config.get("model", "qwen3")
+        self.model = config.get("model")
+        if not self.model:
+            raise ValueError("Ollama model not specified in configuration. Please check your config.yaml and .env file.")
         self.options = config.get("options", {})
         
         # Ensure 'stream' is always false for this synchronous client
