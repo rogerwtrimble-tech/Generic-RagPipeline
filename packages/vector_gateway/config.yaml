@@ -1,0 +1,14 @@
+active_provider: "${VECTOR_PROVIDER:-chroma}"
+
+chroma:
+  active: 1
+  path: "${CHROMA_DB_PATH:-./data/chroma_db}"
+  collection_name: "${RAG_COLLECTION_NAME:-rag_collection}"
+  tenant: "default_tenant"
+  database: "default_database"
+
+weaviate:
+  active: 0
+  url: "${WEAVIATE_URL:-http://localhost:8080}"
+  api_key: "${WEAVIATE_API_KEY}"
+  collection_name: "${RAG_COLLECTION_NAME:-rag_collection}"

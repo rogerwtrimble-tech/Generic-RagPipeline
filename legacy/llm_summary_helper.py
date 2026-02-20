@@ -3,7 +3,7 @@ llm_summary_helper.py
 Helper for summarizing document chunks using an LLM.
 """
 
-# You can swap this out with OpenAI, Gemini, or any LLM client you use
+# You can swap this out with any local LLM client you use
 # For demonstration, we just join the text and return a truncated version.
 
 def summarize_documents(doc_chunks, query_text=None, max_chars=1000):

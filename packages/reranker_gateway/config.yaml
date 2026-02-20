@@ -1,0 +1,13 @@
+active_provider: "${RERANKER_PROVIDER:-flashrank}"
+
+flashrank:
+  active: 1
+  model_name: "${RERANKER_MODEL_NAME:-ms-marco-MiniLM-L-12-v2}"
+  # INHERITS from Global .env
+  offline_mode: "${GLOBAL_OFFLINE_MODE:-false}"
+  cache_dir: "${FLASHRANK_CACHE_DIR:-/Users/sudhircsm/Documents/GitRepos/Generic-RAGPipeline/flashrank_cache}"
+
+cohere:
+    active: 0
+    api_key: "${COHERE_API_KEY}"
+    model: "${COHERE_RERANK_MODEL:-rerank-english-v3.0}"

@@ -28,7 +28,7 @@ def init_chromadb_client(persist_path: Path):
     Initialize persistent Chroma client (v1.0+)
     """
     try:
-        client = chromadb.Client(Settings(persist_directory=str(persist_path)))
+        client = chromadb.Client(Settings(persist_directory=str(persist_path), anonymized_telemetry=False))
         collection = client.get_or_create_collection("patents")
         logger.info(f"Chroma client initialized at: {persist_path}")
         return client, collection

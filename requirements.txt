@@ -3,7 +3,7 @@ langgraph
 langchain
 langchain-text-splitters
 dspy-ai>=2.5.2
-google-generativeai>=0.7.0
+google-genai
 chromadb>=0.5.0
 sentence-transformers
 numpy
@@ -11,7 +11,12 @@ tqdm
 python-dotenv
 einops
 flashrank
+requests
 
+
+# Data Handling (Parquet support)
+pandas
+pyarrow
 # PDF ingestion
 pypdf
 

@@ -1,26 +1,30 @@
 # patent_ingestion_v2.py
 import os
+# Load environment variables FIRST so that settings like HF_HUB_OFFLINE take effect
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass 
+
 import logging
 from pathlib import Path
 from pypdf import PdfReader
 from langchain_text_splitters import RecursiveCharacterTextSplitter as CharacterTextSplitter
 import uuid
+
+
 import chromadb
 from chromadb.config import Settings, DEFAULT_TENANT, DEFAULT_DATABASE
 from embeddings import embeddings  # Shared embeddings module
-
-# Load environment variables
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass # python-dotenv might be missing, we'll default to pypdf
+import pandas as pd
 
 # --------------------------
 # Configuration
 # --------------------------
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 CHROMA_DB_DIR = os.path.join(PROJECT_DIR, "chroma_patents")
+PARQUET_DIR = os.path.join(PROJECT_DIR, "patents_store")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("patent_ingestion")
@@ -236,9 +240,10 @@ def ingest_patents(folder_path: str):
 
     # Initialize Chroma Client
     os.makedirs(CHROMA_DB_DIR, exist_ok=True)
+    os.makedirs(PARQUET_DIR, exist_ok=True)
     chroma_client = chromadb.PersistentClient(
         path=CHROMA_DB_DIR,
-        settings=Settings(),
+        settings=Settings(anonymized_telemetry=False),
         tenant=DEFAULT_TENANT,
         database=DEFAULT_DATABASE,
     )
@@ -260,16 +265,40 @@ def ingest_patents(folder_path: str):
             continue
 
         # Prepare lists for Chroma
-        doc_texts = [c["text"] for c in chunks]
-        doc_metadatas = [c["metadata"] for c in chunks]
         doc_ids = [c["id"] for c in chunks]
+        doc_metadatas = [c["metadata"] for c in chunks]
+        doc_texts = [c["text"] for c in chunks] # We need text for embedding
         
+        
+        # 1. Save full content to Parquet
+        # Flatten metadata to avoid complex type issues in Parquet if pyarrow specific types aren't inferred correctly
+        flat_chunks = []
+        for c in chunks:
+            item = {
+                "id": c["id"],
+                "text": c["text"],
+                # Add specific metadata fields as top-level columns
+                "section": c["metadata"].get("section", ""),
+                "source": c["metadata"].get("source", ""),
+                # Keep original metadata dict for Chroma if needed, but for Parquet flat is safer
+            }
+            flat_chunks.append(item)
+            
+        df = pd.DataFrame(flat_chunks)
+        parquet_path = os.path.join(PARQUET_DIR, f"{pdf_file.name}.parquet")
+        df.to_parquet(parquet_path, index=False)
+        logger.info(f"[OK] Saved {len(chunks)} chunks to {parquet_path}")
+
         # Compute embeddings using the shared model
         doc_embeddings = embeddings.embed_documents(doc_texts)
 
+        # 2. Add to Chroma (Store EMPTY documents to save space, we only need IDs/Metadata/Embeddings)
+        # Note: We pass empty strings for 'documents' because we will retrieve text from Parquet.
+        empty_docs = ["" for _ in chunks]
+
         try:
             collection.add(
-                documents=doc_texts, 
+                documents=empty_docs, 
                 metadatas=doc_metadatas, 
                 ids=doc_ids,
                 embeddings=doc_embeddings

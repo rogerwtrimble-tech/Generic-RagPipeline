@@ -1,0 +1,15 @@
+active_provider: "${EMBEDDING_PROVIDER:-huggingface}"
+
+huggingface:
+  active: 1
+  model_name: "${EMBEDDING_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}"
+  # INHERITS from Global .env
+  offline_mode: "${GLOBAL_OFFLINE_MODE:-false}" 
+  cache_dir: "${HF_HOME:-/Users/sudhircsm/.cache/huggingface/hub}"
+  device: "auto" # options: cpu, cuda, mps, auto
+  normalize_embeddings: true
+
+openai:
+  active: 0
+  api_key: "${OPENAI_API_KEY}"
+  model: "${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}"

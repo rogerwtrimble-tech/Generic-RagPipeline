@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from pypdf import PdfReader
 from tqdm import tqdm
 import requests
+import pandas as pd
 
 from tqdm import tqdm
 
@@ -35,7 +36,6 @@ class SummaryReport:
             "llm_duration_sec": 0,
             "input_tokens": 0,
             "output_tokens": 0,
-            "estimated_cost_usd": 0,
             "model": model,
             "sections_detected": []
         }
@@ -71,14 +71,13 @@ current_report = None
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CHROMA_DB_DIR = os.path.join(PROJECT_DIR, "chroma_patents")
+PARQUET_DIR = os.path.join(PROJECT_DIR, "patents_store")
 CONVERSATION_MEMORY_DIR = os.path.join(PROJECT_DIR, "conversation_memory")
 MEMORY_RETENTION_DAYS = 7
-# GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-STREAMING = False  # Set True for streaming output
-# LLM_MODEL = "gemini-2.0-flash-lite"  # Replace with your desired Gemini model
-LLM_MODEL = "mistral-small"  # Local SLM via Ollama
-OLLAMA_URL = "http://localhost:11434/api/generate"
-REPORTS_DIR = os.path.join(PROJECT_DIR, "reports")
+STREAMING = os.getenv("STREAMING", "False").lower() == "true"
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen3")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
+REPORTS_DIR = os.getenv("REPORTS_DIR", os.path.join(PROJECT_DIR, "reports"))
 
 os.makedirs(CHROMA_DB_DIR, exist_ok=True)
 os.makedirs(CONVERSATION_MEMORY_DIR, exist_ok=True)
@@ -94,7 +93,7 @@ from chromadb.config import Settings, DEFAULT_TENANT, DEFAULT_DATABASE
 
 chroma_client = chromadb.PersistentClient(
     path=CHROMA_DB_DIR,
-    settings=Settings(),
+    settings=Settings(anonymized_telemetry=False),
     tenant=DEFAULT_TENANT,
     database=DEFAULT_DATABASE,
 )
@@ -135,18 +134,6 @@ def load_conversations():
 # -----------------------------
 # Local SLM (Ollama) call
 # -----------------------------
-# GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-# MODEL = "gemini-2.0-flash"  # Use the exact model name you tested
-
-def calculate_estimated_cost(input_tokens: int, output_tokens: int) -> float:
-    """
-    Calculates estimated cost based on Gemini 2.0 Flash rates:
-    - Input: $0.10 / 1M tokens
-    - Output: $0.40 / 1M tokens
-    """
-    input_cost = (input_tokens / 1_000_000) * 0.10
-    output_cost = (output_tokens / 1_000_000) * 0.40
-    return input_cost + output_cost
 
 def call_llm(prompt: str, max_output_tokens: int = 8192) -> str:
     """
@@ -184,19 +171,16 @@ def call_llm(prompt: str, max_output_tokens: int = 8192) -> str:
         if output_tokens == 0:
             output_tokens = len(content) // 4
             
-        cost = calculate_estimated_cost(input_tokens, output_tokens)
         
         llm_duration = round(time.time() - start_llm, 2)
         if current_report:
             current_report.stats["llm_duration_sec"] = llm_duration
             current_report.stats["input_tokens"] = input_tokens
             current_report.stats["output_tokens"] = output_tokens
-            current_report.stats["estimated_cost_usd"] = round(cost, 6)
 
         # Log out usage and costs
         print(f"\n[USAGE REPORT]")
         print(f"Tokens: {input_tokens} (Prompt) + {output_tokens} (Response) = {input_tokens + output_tokens} Total")
-        print(f"Estimated Cost ({LLM_MODEL} rates): ${cost:.6f}")
         print(f"LLM Duration: {llm_duration}s")
         
         return content
@@ -204,37 +188,6 @@ def call_llm(prompt: str, max_output_tokens: int = 8192) -> str:
         logger.error(f"Error calling local SLM: {e}")
         return f"Error calling local SLM: {str(e)}"
 
-# def call_gemini(prompt: str, max_output_tokens: int = 4096) -> str:
-#     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
-#     headers = {
-#         "x-goog-api-key": GEMINI_API_KEY,
-#         "Content-Type": "application/json"
-#     }
-#     body = {
-#         "contents": [
-#             {
-#                 "parts": [
-#                     {"text": prompt}
-#                 ]
-#             }
-#         ],
-#         "generationConfig": {
-#             "maxOutputTokens": max_output_tokens
-#         }
-#     }
-#
-#     response = requests.post(url, headers=headers, json=body)
-#     response.raise_for_status()
-#     data = response.json()
-#
-#     # Extract text from first candidate
-#     candidates = data.get("candidates", [])
-#     if not candidates:
-#         return ""
-#     first_candidate = candidates[0]
-#     parts = first_candidate.get("content", {}).get("parts", [])
-#     text = "".join([p.get("text", "") for p in parts])
-#     return text
 
 
 import re
@@ -329,8 +282,9 @@ def retrieve(state: AgentState):
     Retrieve documents from ChromaDB based on the query.
     1. Detect if the user wants specific sections (e.g. 'abstract').
     2. Detect if the user wants specific documents.
-    3. Perform vector search (high recall).
-    4. Rerank results (high precision).
+    3. Perform vector search (high recall) to get IDs.
+    4. *NEW* Fetch actual text from Parquet using IDs.
+    5. Rerank results (high precision).
     """
     query = state["input"]
     logger.info(f"Retrieving documents for query: {query}")
@@ -384,27 +338,77 @@ def retrieve(state: AgentState):
     logger.info(f"Retrieval step completed in {retrieval_duration}s")
     
     # Extract docs for reranking
-    docs = results['documents'][0] if results['documents'] else []
-    metas = results['metadatas'][0] if results['metadatas'] else []
+    # Chroma now returns empty strings in 'documents'. We must fetch from Parquet using IDs and Source.
+    
+    # Results structure:
+    # results['ids'][0] -> list of IDs
+    # results['metadatas'][0] -> list of dicts
+    
+    retrieved_ids = results['ids'][0] if results['ids'] else []
+    retrieved_metas = results['metadatas'][0] if results['metadatas'] else []
     
     # --- Check for missing documents (ONLY if sources weren't filtered out by user) ---
     missing_doc_note = ""
     if target_sections and not target_sources:
-        found_sources = set(m.get('source') for m in metas)
+        found_sources = set(m.get('source') for m in retrieved_metas)
         missing = set(all_sources) - found_sources
         if missing:
              missing_list = ", ".join(sorted(missing))
              print(f"[WARN] No section '{target_sections}' found for documents: {missing_list}")
              missing_doc_note = f"\n\n[SYSTEM NOTE]: The following documents did not contain the requested section ({target_sections}): {missing_list}. Please explicitly state this in the answer."
 
-    if not docs:
+    if not retrieved_ids:
          msg = f"No documents found for sections: {target_sections}"
          if target_sources:
              msg += f" in sources: {target_sources}"
          print(f"[WARN] {msg}")
          state["context"] = msg + "."
          return state
+         
+    # --- Fetch Text from Parquet ---
+    logger.info("Hydrating text from Parquet storage...")
+    start_hydration = time.time()
     
+    # 1. Group IDs by source file to minimize Parquet reads
+    ids_by_source = {}
+    meta_by_id = {} # To keep track of metadata for reranking
+    
+    for rid, rmeta in zip(retrieved_ids, retrieved_metas):
+        src = rmeta.get('source')
+        if not src: 
+            continue
+        if src not in ids_by_source:
+            ids_by_source[src] = []
+        ids_by_source[src].append(rid)
+        meta_by_id[rid] = rmeta
+
+    docs = [] # Will contain the text strings
+    metas = [] # Will contain the corresponding metadata
+    
+    for src_file, ids in ids_by_source.items():
+        pq_path = os.path.join(PARQUET_DIR, f"{src_file}.parquet")
+        if not os.path.exists(pq_path):
+            logger.error(f"[ERROR] Parquet file not found: {pq_path}")
+            continue
+            
+        try:
+            # Load parquet
+            df = pd.read_parquet(pq_path)
+            # Filter by IDs
+            matched_rows = df[df['id'].isin(ids)]
+            
+            for _, row in matched_rows.iterrows():
+                docs.append(row['text'])
+                # Re-attach metadata from Chroma (most reliable source for consistent metadata structure)
+                # We could also reconstruct it from row['section'] and row['source']
+                metas.append(meta_by_id.get(row['id'], {}))
+                
+        except Exception as e:
+            logger.error(f"Failed to read/filter parquet {pq_path}: {e}")
+
+    hydration_duration = round(time.time() - start_hydration, 2)
+    logger.info(f"Hydration completed in {hydration_duration}s. Retrieved {len(docs)} full text chunks.")
+
     # 2. Rerank Phase
     logger.info(f"Reranking {len(docs)} documents using FlashRank...")
     start_rerank = time.time()
@@ -427,12 +431,20 @@ def retrieve(state: AgentState):
     top_results = reranked_results[:25]
     print(f"[INFO] Selected top {len(top_results)} most relevant chunks.")
     
-    # Reconstruct robust context
-    context_parts = []
+    # Reconstruct robust context - Group by Source to ensure one summary per document
+    grouped_context = {}
     for r in top_results:
         source = r.get("meta", {}).get("source", "Unknown")
         text = r.get("text", "")
-        context_parts.append(f"{text} [[Source: {source}]]")
+        if source not in grouped_context:
+            grouped_context[source] = []
+        grouped_context[source].append(text)
+    
+    context_parts = []
+    for source, texts in grouped_context.items():
+        # Combine all chunks for this source into one block
+        combined_text = "\n".join(texts)
+        context_parts.append(f"### SOURCE: {source}\n{combined_text}\n---")
     
     state["context"] = "\n\n".join(context_parts) + missing_doc_note
     return state
@@ -477,11 +489,13 @@ def query_patents(query, session_id="default", n_results=10):
     {query}
     
     Answer instructions:
-    1. Provide a COMPLETE summary for every unique patent found in the context.
-    2. Start each summary with the Patent Number/Filename.
-    3. CITE sources using '[[Source: filename]]'.
-    4. DO NOT CUT OFF mid-sentence. If you are running out of space, write shorter complete sentences.
-    5. PROVIDE ONLY THE SUMMARIES (No intro/outro).
+    1. DIRECTLY answer the user's question using the provided context.
+    2. If the user asks for similarities, patterns, or a comparison across documents (e.g., in the 'DETAILED DESCRIPTION'), provide a SYNTHESIZED analysis highlighting those commonalities.
+    3. CLEARLY attribute technical facts or features to their specific source using '[[Source: filename]]'.
+    4. If specific documents are discussed individually, use the Patent Number/Filename as a sub-header.
+    5. DO NOT PROVIDE meta-commentary (e.g., "Based on the context provided", "Here is your analysis").
+    6. ENSURE the tone is technical and expert-level.
+    7. DO NOT CUT OFF mid-sentence.
     """
     
     answer = call_llm(prompt)

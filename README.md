@@ -1,112 +1,115 @@
-# Legal Patent RAG Demo
+# Legal Patent RAG Pipeline
 
-This project implements a **Retrieval-Augmented Generation (RAG)** system designed for semantic searching and querying of patent documents. It allows users to ingest PDF patent files, store them in a vector database, and ask natural language questions to retrieve relevant technical answers using Google's Gemini LLM.
+A robust, offline-capable Retrieval-Augmented Generation (RAG) system for querying patent documents. This project uses a modular package-based architecture with local LLMs (Ollama) to ensure data privacy and zero external data leakage.
 
-## 🧠 How It Works
-
-The system operates in two main phases:
-
-1.  **Ingestion Phase**:
-    *   PDF documents are loaded from a standard folder.
-    *   Text is extracted and split into chunks.
-    *   A local embedding model (`nlpaueb/legal-bert-base-uncased-v1`) converts text into vector embeddings.
-    *   Embeddings and metadata are stored in a persistent **ChromaDB** vector store.
-
-2.  **Query Phase (RAG)**:
-    *   User asks a question via the command line interface (REPL).
-    *   The question is embedded into the same vector space.
-    *   ChromaDB retrieves the top most similar document chunks ("contexts").
-    *   These contexts are injected into a prompt sent to **Gemini 2.0 Flash**.
-    *   The model generates an answer based strictly on the retrieved legal text.
-    *   Conversation history is maintained locally for context-aware follow-ups.
+## 🚀 Key Features
+*   **100% Offline Capable**: Runs entirely on your local machine with `GLOBAL_OFFLINE_MODE`.
+*   **Modular Architecture**: Logic split into `llm_gateway`, `vector_gateway`, `embedding_gateway`, and `reranker_gateway`.
+*   **Local LLM**: Uses **Qwen3** via Ollama for generation.
+*   **Advanced Retrieval**: Hybrid search using **ChromaDB** (Vector) + **FlashRank** (Reranking).
+*   **Data Privacy**: Zero bytes sent to the cloud.
 
 ---
 
 ## 📂 Project Structure
 
-*   `rag_langgraph.py`: **Main Entry Point**. Handles both ingestion and querying logic.
-*   `chroma_patents/`: Directory where the vector database stores its index.
-*   `conversation_memory/`: Directory storing user session history (pickled Python objects).
-*   `patents/`: Default folder to place your PDF files for ingestion.
-*   `.env`: Configuration file for API keys.
-*   `requirements.txt`: List of Python dependencies.
+```text
+.
+├── app.py                      # Main Entry Point (Ingest & Query)
+├── .env                        # Global Configuration (Offline Switch)
+├── packages/                   # Modular Logic
+│   ├── llm_gateway/            # Handles Ollama/LLM connections
+│   ├── vector_gateway/         # Handles ChromaDB
+│   ├── embedding_gateway/      # Handles HuggingFace Embeddings
+│   ├── reranker_gateway/       # Handles FlashRank Reranking
+│   └── ingestion_gateway/      # Handles PDF Processing
+├── patents/                    # Put your PDF files here
+├── data/                       # Stores the local database & cache
+└── legacy/                     # Old scripts (rag_langgraph.py, etc.)
+```
 
 ---
 
-## 🚀 Getting Started
+## 🛠️ Quick Start
 
 ### 1. Prerequisites
-*   **Python 3.13** (Recommended)
-*   **Ollama**: Install from [ollama.com](https://ollama.com/).
-*   **Local Models**: Download the required models:
-    ```bash
-    ollama run llama3.2:3b
-    ```
+*   **Python 3.13+**
+*   **Ollama**: [Download & Install](https://ollama.com/)
+*   **Pull Model**: `ollama pull qwen3`
 
 ### 2. Installation
-
-Clone the repo and set up your environment:
-
 ```bash
-# Create and activate virtual environment
-python -m venv ragenv
-.\ragenv\Scripts\activate
+# Create virtual env
+python -m venv ragpipeenv
+source ragpipeenv/bin/activate  # or .\ragpipeenv\Scripts\activate on Windows
 
 # Install dependencies
-python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 3. Configuration
+### 3. Usage
 
-The system is now configured to use a local **SLM (Small Language Model)** via Ollama to ensure privacy and offline capability.
-
-1. Ensure Ollama is running (`http://localhost:11434`).
-2. The current model is set to `llama3.2:3b` in the code.
-3. No API key is required for the local SLM, but the Gemini implementation remains in the code as a commented-out option.
-
----
-
-## 🏃‍♂️ Execution Flow
-
-### Step 1: Ingest Data (First Run or Model Change)
-**Important:** We are using the `nlpaueb/legal-bert-base-uncased-v1` model for superior legal document understanding. If you have an existing vector database from a valid previous run, you must delete the `./chroma_patents` folder before re-running ingestion.
-
-**Command:**
+#### Step 1: Ingest Patents
+Place your PDF files in the `patents/` directory.
 ```bash
-# Clean up old DB if necessary
-rm -rf ./chroma_patents
-
-# Ingest
-python3 rag_langgraph.py --ingest-folder ./patents
+python app.py ingest --file patents/
 ```
-*   *What happens:* The script scans the folder, reads every PDF, calculates embeddings, and saves them to `./chroma_patents`.
+*This processes the PDFs, creates embeddings, and builds the local ChromaDB index.*
 
-### Step 2: Run Search (REPL)
-Once ingestion is complete, start the interactive search loop.
-
-**Command:**
+#### Step 2: Query (Chat)
+Ask questions about your documents.
 ```bash
-python3 rag_langgraph.py
-```
-*   *What happens:* You will see a `Query>` prompt. Type any question related to your patents.
-*   *Example:* "What serves as the pivot for the main lever?" or "Explain the claims regarding the spring mechanism."
-
-**Optional: Private Sessions**
-To keep your conversation history separate:
-```bash
-python3 rag_langgraph.py --session-id research_project_alpha
+python app.py query --query "What is the primary claim of patent 7620655?"
 ```
 
 ---
 
-## 🛠 Key Code Logic (`rag_langgraph.py`)
+## 🔒 Offline Mode (Air-Gapped)
 
-*   **`HFEmbeddingsWrapper`**: Handles the conversion of text to vectors using HuggingFace models locally.
-*   **`ingest_patents(folder)`**: Iterates through PDFs, cleans text, and adds to the vector store.
-*   **`query_patents(query)`**:
-    1.  Embeds the input query.
-    2.  Searches ChromaDB for relevant content.
-    3.  Constructs a prompt with the retrieved evidence.
-    4.  Calls `call_gemini` to respond.
-*   **`save/load_conversation`**: Simple file-based persistence for chat history.
+This system is designed to run without an internet connection.
+
+1.  **Configure `.env`**:
+    Open the `.env` file and set the global switch:
+    ```ini
+    GLOBAL_OFFLINE_MODE=true
+    ```
+
+2.  **Verify**:
+    Disconnect your internet. Run a query. It will function 100% locally using cached models.
+
+> **Note**: You must run the system *once* while online (or manually download models) to populate the local cache (`~/.cache/huggingface` and `data/cache`).
+
+---
+
+## 🔧 Configuration
+
+Each package has its own `config.yaml` in `packages/<package_name>/config.yaml`.
+However, they all inherit from the **Global `.env`** file.
+
+*   **To change LLM**: Edit `packages/llm_gateway/config.yaml` (default: `qwen3`).
+*   **To change Embeddings**: Edit `packages/embedding_gateway/config.yaml`.
+
+---
+
+## 📦 Modular Package Reuse
+
+The `packages/` directory is designed to be **portable**. You can use these packages in other projects without the rest of this repo.
+
+### Example: Using `llm_gateway` in another project
+
+1.  **Copy**: Copy the `packages/llm_gateway` folder to your new project.
+2.  **Install Requirements**: Ensure `requests` (for Ollama) or `openai` are installed.
+3.  **Configure**:
+    *   The package does **NOT** require the root `.env` file.
+    *   It uses standard **Environment Variables** (e.g., `OPENAI_API_KEY`).
+    *   You can set these variables in your system, your own `.env`, or Docker container.
+
+```python
+# In your other project's main.py
+from packages.llm_gateway import get_llm
+
+# It will automatically find OPENAI_API_KEY from your environment
+llm = get_llm()
+response = llm.generate("Hello world")
+```
+
