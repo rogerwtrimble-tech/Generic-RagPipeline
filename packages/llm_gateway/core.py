@@ -1,6 +1,12 @@
 from abc import ABC, abstractmethod
 from typing import Optional, Dict, Any
 
+
+class LLMError(Exception):
+    """Raised when an LLM provider call fails."""
+    pass
+
+
 class LLMClient(ABC):
     """Abstract Base Class for LLM Providers."""
     
@@ -16,5 +22,8 @@ class LLMClient(ABC):
             
         Returns:
             The generated text string.
+            
+        Raises:
+            LLMError: If the provider call fails.
         """
         pass

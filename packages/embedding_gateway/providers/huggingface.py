@@ -1,12 +1,14 @@
-import os
+import logging
 from typing import List
 from ..core import EmbeddingModel
+
+logger = logging.getLogger(__name__)
 
 class HuggingFaceEmbedding(EmbeddingModel):
     def __init__(self, config: dict):
         self.model_name = config.get("model_name", "sentence-transformers/all-MiniLM-L6-v2")
         self.device = config.get("device", "auto")
-        self.offline_mode = config.get("offline_mode", False)
+        self.offline_mode = str(config.get("offline_mode", "false")).lower() in ("true", "1", "yes")
         self.cache_dir = config.get("cache_dir", "./data/cache/embeddings")
         
         try:
@@ -22,7 +24,7 @@ class HuggingFaceEmbedding(EmbeddingModel):
                 else:
                     self.device = "cpu"
                     
-            print(f"[INFO] Initializing embedding model on device: {self.device}")
+            logger.info("Initializing embedding model on device: %s", self.device)
             
             # Initialize model
             # local_files_only=True ensures we don't try to hit HuggingFace Hub if offline

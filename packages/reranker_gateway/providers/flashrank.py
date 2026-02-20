@@ -6,7 +6,7 @@ class FlashRankReranker(Reranker):
     def __init__(self, config: dict):
         self.model_name = config.get("model_name", "ms-marco-MiniLM-L-12-v2")
         self.cache_dir = config.get("cache_dir", "./data/cache/flashrank")
-        self.offline_mode = config.get("offline_mode", False)
+        self.offline_mode = str(config.get("offline_mode", "false")).lower() in ("true", "1", "yes")
         
         os.makedirs(self.cache_dir, exist_ok=True)
         

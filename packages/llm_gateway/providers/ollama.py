@@ -1,6 +1,6 @@
 import requests
 from typing import Optional
-from ..core import LLMClient
+from ..core import LLMClient, LLMError
 
 class OllamaClient(LLMClient):
     def __init__(self, config: dict):
@@ -12,6 +12,9 @@ class OllamaClient(LLMClient):
         
         # Ensure 'stream' is always false for this synchronous client
         self.options["stream"] = False
+        
+        # Reuse TCP connections across generate() calls
+        self.session = requests.Session()
 
     def generate(self, prompt: str, system_prompt: Optional[str] = None, **kwargs) -> str:
         url = f"{self.base_url}/api/generate"
@@ -27,10 +30,9 @@ class OllamaClient(LLMClient):
             payload["system"] = system_prompt
             
         try:
-            response = requests.post(url, json=payload)
+            response = self.session.post(url, json=payload, timeout=(10, 300))
             response.raise_for_status()
             data = response.json()
             return data.get("response", "")
         except Exception as e:
-            # simple error handling for now
-            return f"Error calling Ollama: {str(e)}"
+            raise LLMError(f"Ollama call failed: {e}") from e

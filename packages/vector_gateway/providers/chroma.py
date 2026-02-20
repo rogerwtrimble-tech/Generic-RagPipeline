@@ -1,7 +1,12 @@
 import os
+import logging
 import chromadb
 from typing import List, Dict, Any, Optional
 from ..core import VectorStore
+
+logger = logging.getLogger(__name__)
+
+EMBEDDING_BATCH_SIZE = 128
 
 class ChromaStore(VectorStore):
     def __init__(self, config: dict, embedding_model=None):
@@ -28,23 +33,24 @@ class ChromaStore(VectorStore):
         if not documents:
             return
             
-        # If we have an embedding model, we should generate embeddings here?
-        # OR does Chroma do it? 
-        # Chroma CAN do it if we pass an embedding function, but we want to use OUR embedding gateway.
-        # Ideally, we verify self.embedding_model is present.
-        
-        embeddings = None
-        if self.embedding_model:
-            embeddings = self.embedding_model.embed_documents(documents)
+        # Batch embedding + insertion to avoid OOM on large corpora
+        for start in range(0, len(documents), EMBEDDING_BATCH_SIZE):
+            end = min(start + EMBEDDING_BATCH_SIZE, len(documents))
+            batch_docs = documents[start:end]
+            batch_metas = metadatas[start:end]
+            batch_ids = ids[start:end]
             
-        self.collection.add(
-            documents=documents,
-            metadatas=metadatas,
-            ids=ids,
-            embeddings=embeddings 
-            # If embeddings is None, Chroma uses its default (which we usually want to avoid if using custom)
-            # So user MUST set_embedder for this to work well with custom models.
-        )
+            embeddings = None
+            if self.embedding_model:
+                embeddings = self.embedding_model.embed_documents(batch_docs)
+                
+            self.collection.add(
+                documents=batch_docs,
+                metadatas=batch_metas,
+                ids=batch_ids,
+                embeddings=embeddings
+            )
+            logger.debug("Indexed batch %d-%d of %d", start, end, len(documents))
         
     def search(self, query_text: str, k: int = 10, filters: Optional[Dict] = None) -> List[Dict[str, Any]]:
         

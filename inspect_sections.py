@@ -3,12 +3,12 @@ from collections import defaultdict
 import os
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
-CHROMA_DB_DIR = os.path.join(PROJECT_DIR, "chroma_patents")
+CHROMA_DB_DIR = os.path.join(PROJECT_DIR, "data", "chroma_db")
 
 def inspect_sections():
     print(f"Inspecting DB at {CHROMA_DB_DIR}")
     client = chromadb.PersistentClient(path=CHROMA_DB_DIR)
-    coll = client.get_or_create_collection("patents")
+    coll = client.get_or_create_collection("rag_collection")
     
     # Get all metadata
     data = coll.get(limit=10000)

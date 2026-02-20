@@ -4,12 +4,12 @@ from chromadb.config import Settings
 from collections import Counter, defaultdict
 
 from pathlib import Path
-CHROMA_DB_DIR = str(Path(__file__).parent / "chroma_patents")
+CHROMA_DB_DIR = str(Path(__file__).parent / "data" / "chroma_db")
 print("Inspecting Chroma DB at:", CHROMA_DB_DIR)
 
 def init_client():
     client = chromadb.PersistentClient(path=CHROMA_DB_DIR)
-    return client.get_or_create_collection("patents")
+    return client.get_or_create_collection("rag_collection")
 
 coll = init_client()
 

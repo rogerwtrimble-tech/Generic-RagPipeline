@@ -1,28 +1,30 @@
-# Core LangGraph + DSPy + RAG stack
-langgraph
-langchain
+# Core RAG stack (active dependencies)
 langchain-text-splitters
-dspy-ai>=2.5.2
 google-genai
 chromadb>=0.5.0
 sentence-transformers
 numpy
-tqdm
 python-dotenv
 einops
 flashrank
 requests
-
+pyyaml
 
 # Data Handling (Parquet support)
 pandas
 pyarrow
+
 # PDF ingestion
 pypdf
 
-# ASGI / server (optional for web UI)
-uvicorn
-fastapi
-orjson
-# uvloop - MacOS only
-winloop
+# --- Unused in active codebase (legacy only) ---
+# langgraph
+# langchain
+# dspy-ai>=2.5.2
+# tqdm
+
+# ASGI / server (optional, uncomment when web UI is added)
+# uvicorn
+# fastapi
+# orjson
+# winloop; sys_platform == 'win32'

@@ -3,8 +3,11 @@ try:
 except ImportError:
     PdfReader = None
 
-from typing import List, Dict
+import logging
+from typing import List, Dict, Optional
 import re
+
+logger = logging.getLogger(__name__)
 
 # -------------------------------------------------------------------------
 # Legacy Logic Port: Section Awareness
@@ -28,7 +31,7 @@ PATENT_SECTIONS = [
     "WHAT IS CLAIMED"
 ]
 
-def find_longest_match(line, candidates):
+def find_longest_match(line: str, candidates: List[str]) -> Optional[str]:
     """Find the longest matching section header at the start of the line."""
     line_upper = line.upper().strip()
     
@@ -79,7 +82,7 @@ def find_longest_match(line, candidates):
                 return s
     return None
 
-def segment_text_by_section(full_text):
+def segment_text_by_section(full_text: str) -> List[Dict[str, str]]:
     """Split text into logical sections based on headers."""
     lines = full_text.split('\n')
     sections = []
@@ -123,19 +126,19 @@ except ImportError:
 def extract_text_tesseract(file_path: str) -> str:
     """Extract full text from a PDF using Tesseract OCR."""
     if not convert_from_path or not pytesseract:
-        print("[WARN] Tesseract dependencies missing. Please run: pip install pdf2image pytesseract")
+        logger.warning("Tesseract dependencies missing. Please run: pip install pdf2image pytesseract")
         return ""
 
     text = []
     try:
-        print(f"[INFO] Using Tesseract OCR for {file_path}")
+        logger.info("Using Tesseract OCR for %s", file_path)
         images = convert_from_path(file_path)
         for i, image in enumerate(images):
             # print(f"OCRing page {i+1}...")
             page_text = pytesseract.image_to_string(image)
             text.append(page_text)
     except Exception as e:
-        print(f"[ERROR] OCR failed for {file_path}: {e}")
+        logger.error("OCR failed for %s: %s", file_path, e)
         return ""
         
     return "\n".join(text)
@@ -196,19 +199,19 @@ class PDFLoader:
             for page in reader.pages:
                 text.append(page.extract_text() or "")
         except Exception as e:
-            print(f"[WARN] pypdf failed for {file_path}: {e}")
+            logger.warning("pypdf failed for %s: %s", file_path, e)
         
         full_text = "\n".join(text)
         
         # 2. Fallback to OCR if pypdf returns empty
         # -----------------------------------------
         if not full_text.strip():
-            print(f"[WARN] No text found in {file_path} via pypdf. Attempting OCR fallback.")
+            logger.warning("No text found in %s via pypdf. Attempting OCR fallback.", file_path)
             ocr_text = extract_text_tesseract(file_path)
             if ocr_text.strip():
                 full_text = ocr_text
             else:
-                print(f"[WARN] OCR also returned empty text for {file_path}.")
+                logger.warning("OCR also returned empty text for %s.", file_path)
 
         # 3. Robust Cleaning (Sophisticated Regex Scheme)
         # -----------------------------------------------

@@ -1,7 +1,7 @@
 import os
 from .processors.pdf_processor import PDFLoader, RecursiveCharacterProcessor
 
-def process_file(file_path: str, chunk_size=1000, chunk_overlap=100):
+def process_file(file_path: str, chunk_size: int = 1000, chunk_overlap: int = 100) -> list[dict]:
     """
     Simple factory-like function to process a file.
     """

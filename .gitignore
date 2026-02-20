@@ -4,6 +4,7 @@
 !.env.example
 
 # Database & Storage
+data/
 chroma_patents/
 conversation_memory/
 flashrank_cache/

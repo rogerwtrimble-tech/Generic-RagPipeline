@@ -1,6 +1,6 @@
 import os
 from typing import Optional
-from ..core import LLMClient
+from ..core import LLMClient, LLMError
 
 class OpenAIClient(LLMClient):
     def __init__(self, config: dict):
@@ -37,4 +37,4 @@ class OpenAIClient(LLMClient):
             )
             return response.choices[0].message.content
         except Exception as e:
-            return f"Error calling OpenAI: {str(e)}"
+            raise LLMError(f"OpenAI call failed: {e}") from e

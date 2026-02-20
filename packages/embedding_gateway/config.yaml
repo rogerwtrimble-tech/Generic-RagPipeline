@@ -5,7 +5,7 @@ huggingface:
   model_name: "${EMBEDDING_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}"
   # INHERITS from Global .env
   offline_mode: "${GLOBAL_OFFLINE_MODE:-false}" 
-  cache_dir: "${HF_HOME:-/Users/sudhircsm/.cache/huggingface/hub}"
+  cache_dir: "${HF_HOME:-./data/hf_cache}"
   device: "auto" # options: cpu, cuda, mps, auto
   normalize_embeddings: true
 

@@ -5,7 +5,7 @@ flashrank:
   model_name: "${RERANKER_MODEL_NAME:-ms-marco-MiniLM-L-12-v2}"
   # INHERITS from Global .env
   offline_mode: "${GLOBAL_OFFLINE_MODE:-false}"
-  cache_dir: "${FLASHRANK_CACHE_DIR:-/Users/sudhircsm/Documents/GitRepos/Generic-RAGPipeline/flashrank_cache}"
+  cache_dir: "${FLASHRANK_CACHE_DIR:-./flashrank_cache}"
 
 cohere:
     active: 0

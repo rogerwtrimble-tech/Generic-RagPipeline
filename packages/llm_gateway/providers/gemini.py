@@ -1,6 +1,6 @@
 import os
 from typing import Optional
-from ..core import LLMClient
+from ..core import LLMClient, LLMError
 
 class GeminiClient(LLMClient):
     def __init__(self, config: dict):
@@ -44,4 +44,4 @@ class GeminiClient(LLMClient):
             )
             return response.text
         except Exception as e:
-            return f"Error calling Gemini: {str(e)}"
+            raise LLMError(f"Gemini call failed: {e}") from e

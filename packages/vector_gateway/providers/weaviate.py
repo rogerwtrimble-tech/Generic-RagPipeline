@@ -44,7 +44,5 @@ class WeaviateStore(VectorStore):
                 )
 
     def search(self, query_text: str, k: int = 10, filters: Optional[Dict] = None) -> List[Dict[str, Any]]:
-        # This is a stub for Weaviate search logic
-        # Ideally using self.embedding_model.embed_query(query_text)
-        return []
+        raise NotImplementedError("Weaviate search is not yet implemented. Use 'chroma' provider instead.")
 
